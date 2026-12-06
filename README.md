@@ -1,46 +1,83 @@
 # sketch2popup : 손그림 → 종이 팝업 애니메이션
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/letterhill/sketch2popup/blob/main/submission/demo_colab.ipynb)
+
 아이가 그린 듯한 손그림 캐릭터 한 장을 넣으면 캐릭터를 오려내고, 관절을 찾고, 두께가 있는 종이 카드처럼 3D 공간에 세워 팔다리까지 움직이는 애니메이션(GIF·WebP)을 만듭니다.
 
 - 학습한 모델이나 포즈 추정 모델 없이 OpenCV 고전 영상처리 + 기하 계산만 사용해 GPU 필요 없음
-- 로컬 한 줄 실행(`demo.py`)하는 방식과 localhost, 웹 앱으로 사용하는 방식 (`app.py`) 두 가지가 있음.
+- 실행 방법은 세 가지: **Colab 노트북**(설치 없이, `demo_colab.ipynb`), **명령 한 줄**(`demo.py`), **로컬 웹 앱**(`app.py`, localhost)
+
+---
+
+## 0. 프로젝트 소개
+
+**문제.** 아이 그림은 보통 줄 공책·모눈 종이 위에, 그림자가 지거나 다른 물건과 함께 가볍게 찍힙니다. 이런 사진에서는 밝기 기준 하나로 잉크와 종이를 나누는 단순한 방법이 캐릭터를 제대로 오려내지 못하고, 오려내기가 틀리면 관절 찾기와 애니메이션도 함께 틀어집니다. 기존 시스템(Animated Drawings)은 학습된 검출기에 기대고, 오려낸 그림을 종이 인형처럼 평면 위에서만 움직입니다.
+
+**방법.** 학습 없이 네 단계로 처리합니다.
+
+| 단계 | 하는 일 |
+|---|---|
+| ① 전처리 | 여러 크기의 top-hat 변환으로 그림자·조명을 고르게 하고, 그림을 망가뜨리지 않게 안전장치를 둔 채 공책 줄을 지움 |
+| ② 분할 | 회색조와 채널 최솟값 두 가지로 잉크를 찾아 옅은 색 선도 살리고, 끊긴 윤곽을 이어 캐릭터 마스크를 만듦 |
+| ③ 관절 추정 | 마스크만으로 16관절을 찾음. 뼈대(세선화) 규칙과 모양이 비슷한 그림들의 관절을 관절마다 다른 비율로 섞음 |
+| ④ 팝업 애니메이션 | 그림을 두꺼운 종이 카드로 3D에 세우고 원근·종이 옆면·바닥 그림자를 더해, 캐릭터가 종이에서 일어나 움직이는 것처럼 보이게 함 |
+
+**결과.** Amateur Drawings 데이터셋에서 마스크를 검수한 테스트 사진 600장 (깨끗한 종이 · 그림자 · 복잡한 배경 각 200장):
+- 분할: 평균 IoU **0.526 → 0.867** (전처리 없는 방법 대비)
+- 관절: PCK@0.1 **0.585 → 0.750** (평균 자세를 상자에 놓는 방법 대비)
+
+**데이터.** 예시 그림 2장과 `pose_db.npz` 는 Meta 의 [Amateur Drawings Dataset](https://github.com/facebookresearch/AnimatedDrawings) (MIT 라이선스) 에서 가져왔습니다.
 
 ---
 
 ## 1. 바로 실행하기
 
-### 가상환경 생성 및 설치
+### (1) Colab 노트북 — 설치 없이 (가장 간단)
+위의 **Open In Colab** 버튼 (또는 `demo_colab.ipynb` 를 Colab 에서 열기) → 메뉴 `런타임 → 모두 실행` (Ctrl+F9). 기본 CPU 런타임이면 되고 GPU 는 필요 없음.
+
+| 셀 | 하는 일 | 시간 |
+|---|---|---|
+| 1. 코드 받기 | 이 저장소를 `git clone` 하고 `submission/` 으로 이동 | 몇 초 |
+| 2. 패키지 확인 | OpenCV·NumPy·SciPy·Pillow 중 없는 것만 설치 (Colab 에는 이미 있음) | 몇 초 |
+| 3. 데모 실행 | 예시 2장 × 움직임 3개 (`dance, jumpjack, wave`) → `results/` | 약 3~5분 |
+| 4. 결과 보기 | 그림마다 처리 과정·관절 추정 그림과 움직임별 GIF 를 노트북 안에 출력 | 몇 초 |
+| 5. (선택) 내 그림 | `UPLOAD = True` 로 바꾸고 실행 → 그림 올리기. `BBOX` 에 캐릭터 상자를 적으면 더 정확 | |
+
+- 움직임을 바꾸려면 3번 셀의 `MOTIONS` 를 고침 (8종, 아래 3절 표)
+- 압축을 푼 이 폴더에서 Jupyter 로 열면 코드 받기를 건너뛰고 이 폴더의 코드를 그대로 씀
+
+### (2) 로컬 실행 준비 — 가상환경 생성 및 설치
 Python 3.10 이상 (Python 3.11.9 · Windows 11 · OpenCV 5.0 에서 확인).
 ```bash
 python -m venv .venv
-.venv\Scripts\Activate.ps1
+.venv\Scripts\Activate.ps1          # macOS·Linux: source .venv/bin/activate
 pip install -r requirements.txt     # opencv-python-headless, numpy, scipy, Pillow
 ```
 
-### (1) 로컬로 한 줄 실행 — `demo.py`
+### (3) 명령 한 줄 실행 — `demo.py`
 ```bash
 python demo.py                                        # 예시 2장 × 움직임 3개 → results/
 python demo.py my_drawing.png                         # 내 그림 (상자 = 그림 전체에서 가장자리 4% 를 뺀 것)
 python demo.py my_drawing.png --bbox 40 20 300 460    # 캐릭터 둘레 상자 X Y W H (원본 픽셀)
-python demo.py my_drawing.png --motions dance,wave,turn,jelly # 캐릭터에 부여하는 움직임 이름 
+python demo.py my_drawing.png --motions dance,wave,turn,jelly # 캐릭터에 부여하는 움직임 이름
 python demo.py my_drawing.png --joints my_joints.json # 관절을 직접 줄 때 ({이름: [x, y]}, 원본 좌표)
 python demo.py --joints examples/joints.json          # 예시 2장을 눈으로 보고 손으로 찍은 관절로
 ```
-- 실행 시 생성되는 결과 
+- 실행 시 생성되는 결과
 `results/{그림 이름}/`
 
 | 파일 | 내용 |
 |---|---|
-| `{움직임}.gif` | 흰 배경 애니메이션 (세로 360px, 어디서나 재생) |
+| `{움직임}.gif` | 흰 배경 애니메이션 (세로 최대 360px, 어디서나 재생) |
 | `{움직임}.webp` | **배경 투명** 애니메이션 (세로 360px, 브라우저에서 재생) |
 | `process.png` | 원본 · 분할 마스크 · 관절 + 팔다리 가중치 · 3D 장면 |
 | `joints.png` | 뼈대(세선화)·끝점과 찾은 관절 |
 | `mask.png` · `original.png` | 분할 마스크, 긴 변 512px 로 줄인 원본 |
 | `joints.json` | 쓴 관절 좌표 (줄인 원본 기준, `scale_to_original` 을 곱하면 원래 크기) |
 
-- 속도: 그림 한 장에 움직임 3개 60~80초 (노트북 CPU). `results/` 에는 이 명령으로 만든 결과가 이미 들어 있음
+- 속도: 그림 한 장에 움직임 3개 약 1분~1분 30초 (노트북 CPU). 제출용 압축본의 `results/` 에는 이 명령으로 만든 결과가 이미 들어 있음 (GitHub 에는 올리지 않음)
 
-### (2) 웹 앱 — `app.py`
+### (4) 웹 앱 — `app.py`
 ```bash
 python app.py                  # 브라우저로 http://127.0.0.1:8000 열기 (이 PC 에서만 열림)
 ```
@@ -51,7 +88,7 @@ python app.py                  # 브라우저로 http://127.0.0.1:8000 열기 (�
 5. 필요 없으면 `지우기` (원본과 결과를 모두 지움, 되돌릴 수 없음)
 
 - `input/` 폴더에 그림 파일을 직접 넣어도 2초 안에 알아채서 똑같이 처리 → `output/{이름}/`
-- 한 번에 하나씩 차례로 처리 (움직임 하나에 10~20초)
+- 한 번에 하나씩 차례로 처리 (움직임 하나에 20~30초)
 
 ---
 
@@ -60,6 +97,7 @@ python app.py                  # 브라우저로 http://127.0.0.1:8000 열기 (�
 submission/
 ├─ README.md            이 문서
 ├─ requirements.txt     필요한 패키지
+├─ demo_colab.ipynb     Colab 노트북 (코드 받기 → 패키지 확인 → 데모 실행 → 결과 GIF 출력)
 ├─ demo.py              명령 한 줄 데모 (서버 없이 그림 → 애니메이션)
 ├─ app.py               웹 앱 (올리기·대기열·관절 고치기·지우기)
 ├─ app/index.html       웹 앱 화면 (한 파일, 외부 라이브러리 없음)
@@ -69,7 +107,7 @@ submission/
 ├─ limb_rig.py          관절 → 메시·가중치 → 팔다리 변형 (2D 리그)
 ├─ popup_anim.py        3D 종이 카드 렌더링, 움직임 8종, GIF 저장 (+ 단독 CLI)
 ├─ examples/            예시 그림 2장 (Amateur Drawings 데이터셋) + 캐릭터 상자 examples.json + 손으로 찍은 관절 joints.json
-└─ results/             demo.py 로 만든 결과 (예시 2장 × dance·jumpjack·wave)
+└─ results/             demo.py 로 만든 결과 (예시 2장 × dance·jumpjack·wave, 제출용 압축본에만 포함)
 ```
 
 ---
