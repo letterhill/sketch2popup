@@ -1,0 +1,24 @@
+[
+ {
+  "file": "34619.png",
+  "bbox_xywh": [
+   27.4286,
+   0.0,
+   305.9048,
+   512.0
+  ],
+  "note": "yellow crayon dress (Channel Min helps)",
+  "source": "Amateur Drawings dev id 34619"
+ },
+ {
+  "file": "28975.png",
+  "bbox_xywh": [
+   84.0758,
+   105.9032,
+   216.9263,
+   247.6463
+  ],
+  "note": "ruled notebook paper (line removal applied)",
+  "source": "Amateur Drawings dev id 28975"
+ }
+]

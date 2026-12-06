@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>종이 팝업 만들기</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* 레이아웃: 왼쪽 = 올리기(그림·상자·움직임), 오른쪽 = 결과 목록. 좁으면 한 열 */
+:root {
+  --paper: #eef0f3; --card: #ffffff; --ink: #1d2430; --muted: #5d6676; --line: #d6dae2;
+  --crayon: #f0b429; --ours: #2f6bd8; --ok: #2e8b57; --bad: #c2413b; --stage: #f7f5ef;
+  --font-display: "Jua", "Noto Sans KR", system-ui, sans-serif;
+  --font-body: "Noto Sans KR", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #151920; --card: #1d222b; --ink: #e7eaf0; --muted: #9aa3b3; --line: #2e3542;
+          --crayon: #f5c451; --ours: #6ea2ff; --ok: #5cc48a; --bad: #ef7d76; --stage: #232831; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.6 var(--font-body);
+       padding: 0 max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 24px; }
+header { padding-top: 32px; display: grid; gap: 8px; }
+h1, h2 { font-family: var(--font-display); font-weight: 400; margin: 0; }
+h1 { font-size: 2.2rem; line-height: 1.15; }
+h2 { font-size: 1.35rem; }
+.lead { color: var(--muted); margin: 0; max-width: 70ch; }
+code { font-family: var(--font-mono); font-size: 0.85em; background: var(--card); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; word-break: break-all; }
+.cols { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 880px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; }
+.drop { border: 2px dashed var(--line); border-radius: 12px; padding: 22px 16px; text-align: center; color: var(--muted); cursor: pointer; }
+.drop.over { border-color: var(--ours); color: var(--ink); }
+.drop b { color: var(--ink); }
+.canvas-box { position: relative; background: var(--stage); border-radius: 10px; overflow: hidden; touch-action: none; }
+canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+.hint { font-size: 0.85rem; color: var(--muted); margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; user-select: none; }
+.chip input { accent-color: var(--ours); margin: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+button { font: inherit; border-radius: 999px; padding: 7px 16px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
+button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+button.del { color: #c92a2a; border-color: #f1c0c0; margin-left: auto; }
+button:focus-visible, .chip:focus-within, .drop:focus-visible { outline: 3px solid var(--crayon); outline-offset: 2px; }
+.msg { font-size: 0.88rem; margin: 0; min-height: 1.4em; }
+.msg.err { color: var(--bad); }
+.jobs { display: grid; gap: 14px; }
+.job { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; }
+@media (max-width: 560px) { .job { grid-template-columns: minmax(0, 1fr); } }
+.job .src { width: 120px; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; background: var(--stage); }
+.job .body { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.job .top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.job .name { font-weight: 700; word-break: break-all; }
+.pill { font-size: 0.75rem; padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; }
+.pill.queued { color: var(--muted); } .pill.processing { color: var(--ours); } .pill.done { color: var(--ok); } .pill.error { color: var(--bad); }
+.bar { height: 6px; background: var(--paper); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ours); transition: width .4s; }
+.stage { background: var(--stage); border-radius: 10px; display: grid; place-items: center; min-height: 220px; }
+.stage img { max-height: 300px; max-width: 100%; }
+.files { font-size: 0.82rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.files a { color: var(--ours); }
+.empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+.pill.manual { color: var(--crayon); }
+/* 관절 편집 창 */
+dialog#jed { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); padding: 18px;
+             width: min(960px, 96vw); max-height: 96vh; }
+dialog#jed::backdrop { background: rgba(10, 14, 20, 0.55); }
+.jed-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
+@media (max-width: 720px) { .jed-grid { grid-template-columns: minmax(0, 1fr); } }
+.jed-stage { background: var(--stage); border-radius: 10px; overflow: hidden; touch-action: none; }
+.jed-stage svg { display: block; width: 100%; height: auto; max-height: 72vh; user-select: none; }
+.jed-stage .jt { cursor: grab; }
+.jed-stage .jt.on { cursor: grabbing; }
+.jed-side { display: grid; gap: 10px; font-size: 0.88rem; }
+.jed-side .now { font-weight: 700; min-height: 1.6em; }
+.legend { display: grid; gap: 4px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.chip.on { background: var(--ink); color: var(--paper); }
+#jedList .chip { font-size: 0.78rem; padding: 2px 9px; }
+#jedList .chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>종이 팝업 만들기</h1>
+    <p class="lead">그림을 올리면 <code id="inPath">input</code> 에 원본이 저장되고, 오려내기 → 관절 찾기 → 3D 종이 카드 애니메이션이 차례로 만들어져 <code id="outPath">output</code> 에 저장됩니다. 그 폴더에 이미지를 직접 넣어도 똑같이 처리됩니다.</p>
+  </header>
+
+  <div class="cols">
+    <section class="card" aria-labelledby="upH">
+      <h2 id="upH">그림 올리기</h2>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="그림 파일 고르기">
+        <b>여기로 그림을 끌어오거나 눌러서 고르세요</b><br>png · jpg · webp, 25MB 까지
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <div id="editor" hidden>
+        <div class="canvas-box"><canvas id="cv"></canvas></div>
+        <p class="hint">캐릭터 둘레를 끌어서 상자를 그리세요. 안 그리면 그림 전체를 씁니다. 상자를 캐릭터에 맞출수록 오려내기가 잘 됩니다.</p>
+        <div class="row"><button type="button" id="resetBox">상자 지우기</button></div>
+      </div>
+      <div>
+        <p class="hint" style="margin-bottom:6px">만들 움직임 (하나에 20초쯤)</p>
+        <div class="chips" id="motionChecks"></div>
+      </div>
+      <div class="row">
+        <button type="button" class="primary" id="go" disabled>애니메이션 만들기</button>
+      </div>
+      <p class="msg" id="msg" role="status"></p>
+    </section>
+
+    <section aria-labelledby="jobsH" style="display:grid; gap:12px">
+      <h2 id="jobsH">결과</h2>
+      <div class="jobs" id="jobs"><div class="empty">아직 만든 것이 없어요.</div></div>
+    </section>
+  </div>
+</div>
+
+<dialog id="jed" aria-labelledby="jedH">
+  <div style="display:grid; gap:12px">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="jedH">관절 고치기</h2>
+      <button type="button" id="jedClose" aria-label="닫기">닫기</button>
+    </div>
+    <div class="jed-grid">
+      <div class="jed-stage" id="jedStage"></div>
+      <div class="jed-side">
+        <p class="hint" style="margin:0">점을 끌어서 옮기세요. 손·발은 팔다리 끝, 어깨·고관절은 팔다리가 몸에서 나오는 곳, 목은 턱 밑, 머리 가운데는 얼굴 한가운데에 두면 잘 움직여요.</p>
+        <div class="now" id="jedNow" aria-live="polite">&nbsp;</div>
+        <div>
+          <p class="hint" style="margin:0 0 4px">점이 겹쳐 있으면 이름을 고른 뒤 그림에서 옮길 곳을 누르세요.</p>
+          <div class="chips" id="jedList"></div>
+        </div>
+        <div class="legend">
+          <span><i style="background:#e8590c"></i>캐릭터의 오른쪽 (화면 왼쪽)</span>
+          <span><i style="background:#1c7ed6"></i>캐릭터의 왼쪽 (화면 오른쪽)</span>
+          <span><i style="background:#495057"></i>몸통 (머리·목·가슴·골반)</span>
+        </div>
+        <label class="chip" style="justify-self:start"><input type="checkbox" id="jedMask" checked> 마스크 보기</label>
+        <div class="row">
+          <button type="button" id="jedUndo">되돌리기</button>
+          <button type="button" id="jedAuto">자동 관절로</button>
+        </div>
+        <button type="button" class="primary" id="jedSave">저장하고 다시 만들기</button>
+        <p class="msg" id="jedMsg" role="status"></p>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const NAMES = { bounce: '통통 점프', turn: '돌기', sway: '흔들기', jelly: '젤리', wave: '손 흔들기', march: '제자리 걷기', jumpjack: '팔 벌려 뛰기', dance: '춤' };
+const STATE = { queued: '대기 중', processing: '만드는 중', done: '완료', error: '오류' };
+const $ = (s) => document.querySelector(s);
+let file = null, img = null, box = null, drag = null, motionsInit = false;
+const playing = {};   // 결과마다 지금 보이는 움직임
+const cards = new Map();   // 이름 → 이미 그린 카드
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v);
+  }
+  kids.forEach((k) => k != null && e.append(k));
+  return e;
+}
+
+// ---- 올리기
+const drop = $('#drop'), input = $('#file');
+drop.addEventListener('click', () => input.click());
+drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => { if (e.dataTransfer.files[0]) choose(e.dataTransfer.files[0]); });
+input.addEventListener('change', () => input.files[0] && choose(input.files[0]));
+
+function choose(f) {
+  if (!f.type.startsWith('image/')) { say('이미지 파일을 골라 주세요.', true); return; }
+  file = f; box = null;
+  const url = URL.createObjectURL(f);
+  img = new Image();
+  img.onload = () => { $('#editor').hidden = false; draw(); $('#go').disabled = false; say(`${f.name} (${img.naturalWidth}×${img.naturalHeight})`); };
+  img.onerror = () => say('이미지를 열 수 없어요.', true);
+  img.src = url;
+}
+
+const cv = $('#cv'), ctx = cv.getContext('2d');
+function draw() {
+  const W = img.naturalWidth, H = img.naturalHeight, s = Math.min(1, 900 / Math.max(W, H));
+  cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  if (box) {
+    const [x, y, w, h] = box.map((v) => v * s);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, cv.width, y); ctx.fillRect(0, y + h, cv.width, cv.height - y - h);
+    ctx.fillRect(0, y, x, h); ctx.fillRect(x + w, y, cv.width - x - w, h);
+    ctx.strokeStyle = '#f0b429'; ctx.lineWidth = Math.max(2, cv.width / 300); ctx.strokeRect(x, y, w, h);
+  }
+}
+function toImg(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * img.naturalWidth, (e.clientY - r.top) / r.height * img.naturalHeight];
+}
+cv.addEventListener('pointerdown', (e) => { drag = toImg(e); cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const [x, y] = toImg(e), W = img.naturalWidth, H = img.naturalHeight;
+  const x0 = Math.max(0, Math.min(drag[0], x)), y0 = Math.max(0, Math.min(drag[1], y));
+  const x1 = Math.min(W, Math.max(drag[0], x)), y1 = Math.min(H, Math.max(drag[1], y));
+  box = [x0, y0, x1 - x0, y1 - y0]; draw();
+});
+cv.addEventListener('pointerup', () => { drag = null; if (box && (box[2] < 10 || box[3] < 10)) { box = null; draw(); } });
+$('#resetBox').addEventListener('click', () => { box = null; draw(); });
+
+function say(t, err = false) { const m = $('#msg'); m.textContent = t; m.classList.toggle('err', err); }
+
+function chosenMotions() { return [...document.querySelectorAll('#motionChecks input:checked')].map((i) => i.value); }
+
+$('#go').addEventListener('click', async () => {
+  if (!file) return;
+  const mo = chosenMotions();
+  if (!mo.length) { say('움직임을 하나 이상 고르세요.', true); return; }
+  const q = new URLSearchParams({ name: file.name, motions: mo.join(',') });
+  if (box) q.set('bbox', box.map((v) => v.toFixed(1)).join(','));
+  $('#go').disabled = true; say('올리는 중…');
+  try {
+    const r = await fetch('/api/upload?' + q, { method: 'POST', body: file });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || '올리기 실패');
+    say(`${j.saved} 에 저장했어요. 곧 처리가 시작됩니다.`);
+    file = null; $('#editor').hidden = true; input.value = '';
+    refresh();
+  } catch (e) { say(e.message, true); $('#go').disabled = false; }
+});
+
+// ---- 결과
+function renderJobs(list) {
+  const box = $('#jobs');
+  if (!list.length) { box.replaceChildren(el('div', { class: 'empty', text: '아직 만든 것이 없어요. 왼쪽에 그림을 올리거나 input 폴더에 넣어 보세요.' })); return; }
+  const nodes = list.map((j) => {
+    const key = JSON.stringify(j) + '|' + (playing[j.stem] || '');
+    const old = cards.get(j.stem);
+    if (old && old.key === key) return old.node;          // 바뀐 카드만 새로 그림 (재생 중인 애니메이션이 처음으로 돌아가지 않게)
+    const done = j.done || [], all = j.motions || [];
+    const pct = j.state === 'done' ? 100 : Math.round(100 * (done.length + (j.state === 'processing' ? 0.3 : 0)) / Math.max(1, all.length + 0.5));
+    const src = j.state === 'queued' && !j.started ? `/input/${encodeURIComponent(j.input)}` : `/output/${encodeURIComponent(j.stem)}/original.png`;
+    const body = el('div', { class: 'body' },
+      el('div', { class: 'top' }, el('span', { class: 'name', text: j.stem }), el('span', { class: `pill ${j.state}`, text: STATE[j.state] || j.state }),
+         j.manual ? el('span', { class: 'pill manual', text: '손으로 고친 관절' }) : null),
+      el('div', { class: 'hint', text: j.state === 'error' ? j.error : (j.step || '') + (j.seconds ? ` · ${j.seconds}초` : '') }));
+    if (j.state === 'processing' || j.state === 'queued') {
+      const b = el('div', { class: 'bar' }, el('i')); b.firstChild.style.width = pct + '%'; body.append(b);
+    }
+    if (done.length) {
+      const cur = done.includes(playing[j.stem]) ? playing[j.stem] : done[0];
+      const chips = el('div', { class: 'chips' });
+      done.forEach((m) => {
+        const c = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(m === cur) }, NAMES[m] || m);
+        if (m === cur) { c.style.background = 'var(--ink)'; c.style.color = 'var(--paper)'; }
+        c.addEventListener('click', () => { playing[j.stem] = m; refresh(); });
+        chips.append(c);
+      });
+      const base = `/output/${encodeURIComponent(j.stem)}/`;
+      body.append(chips, el('div', { class: 'stage' }, el('img', { src: base + cur + '.webp?v=' + Math.round(j.updated || 0), alt: `${j.stem} ${NAMES[cur] || cur}` })));
+      const files = el('div', { class: 'files' });
+      [[cur + '.gif', 'GIF'], ['process.png', '과정 그림'], ['joints.png', '뼈대·관절'], ['mask.png', '마스크']].forEach(([f, t]) => {
+        files.append(el('a', { href: base + f, target: '_blank', rel: 'noopener', text: t }));
+      });
+      files.append(el('span', { text: `저장 위치: output/${j.stem}/` }));
+      body.append(files);
+    }
+    const row = el('div', { class: 'row' });
+    if (j.state === 'done' || (j.state === 'error' && j.started)) {
+      const fix = el('button', { type: 'button', text: j.manual ? '관절 다시 고치기' : '관절이 이상하면 고치기' });
+      fix.addEventListener('click', () => openEditor(j.stem));
+      row.append(fix);
+    }
+    if (j.state !== 'processing') {
+      const del = el('button', { type: 'button', class: 'del', text: '지우기', 'aria-label': `${j.stem} 지우기` });
+      del.addEventListener('click', () => deleteJob(j.stem, del));
+      row.append(del);
+    }
+    if (row.childNodes.length) body.append(row);
+    const thumb = el('img', { class: 'src', src, alt: '', loading: 'lazy' });
+    thumb.onerror = () => { thumb.style.visibility = 'hidden'; };
+    const node = el('article', { class: 'job' }, thumb, body);
+    cards.set(j.stem, { key, node });
+    return node;
+  });
+  box.replaceChildren(...nodes);
+}
+
+async function deleteJob(stem, btn) {
+  const what = `원본(input)과 결과(output/${stem})를`;
+  if (!confirm(`${stem}
+${what} 지울까요? 되돌릴 수 없어요.`)) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/delete?' + new URLSearchParams({ stem }), { method: 'POST' });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || '지우기 실패');
+    cards.delete(stem); delete playing[stem]; say(`${stem}: 지웠어요.`); refresh();
+  } catch (e) { say(`${stem}: ${e.message}`, true); btn.disabled = false; }
+}
+
+// ---- 관절 고치기
+const JNAMES = { head: '머리 가운데', root: '골반 가운데', torso: '가슴', neck: '목 (턱 밑)', right_shoulder: '오른 어깨', right_elbow: '오른 팔꿈치',
+  right_hand: '오른손', left_shoulder: '왼 어깨', left_elbow: '왼 팔꿈치', left_hand: '왼손', right_hip: '오른 고관절',
+  right_knee: '오른 무릎', right_foot: '오른발', left_hip: '왼 고관절', left_knee: '왼 무릎', left_foot: '왼발' };
+const JBONES = [['neck', 'head'], ['root', 'torso'], ['torso', 'neck'], ['torso', 'right_shoulder'], ['right_shoulder', 'right_elbow'], ['right_elbow', 'right_hand'],
+  ['torso', 'left_shoulder'], ['left_shoulder', 'left_elbow'], ['left_elbow', 'left_hand'], ['root', 'right_hip'], ['right_hip', 'right_knee'],
+  ['right_knee', 'right_foot'], ['root', 'left_hip'], ['left_hip', 'left_knee'], ['left_knee', 'left_foot']];
+const jcol = (n) => n.startsWith('right_') ? '#e8590c' : n.startsWith('left_') ? '#1c7ed6' : '#495057';
+const SVGNS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const jed = { stem: null, J: null, auto: null, scale: 1, W: 0, H: 0, hist: [], svg: null, active: null, sel: null };
+
+async function openEditor(stem) {
+  const dlg = $('#jed'); jed.stem = stem; jed.hist = []; jmsg('');
+  $('#jedH').textContent = `관절 고치기 · ${stem}`;
+  const base = `/output/${encodeURIComponent(stem)}/`, v = Date.now();
+  try {
+    const d = await (await fetch(base + 'joints.json?v=' + v)).json();
+    const im = new Image();
+    await new Promise((ok, bad) => { im.onload = ok; im.onerror = bad; im.src = base + 'original.png?v=' + v; });
+    jed.W = im.naturalWidth; jed.H = im.naturalHeight; jed.scale = d.scale_to_original || 1;
+    jed.J = {}; Object.keys(JNAMES).forEach((k) => { if (d.joints[k]) jed.J[k] = d.joints[k].slice(); });
+    if (!jed.J.head) { const [nx, ny] = jed.J.neck, [tx, ty] = jed.J.torso; jed.J.head = [nx + (nx - tx) * 2, ny + (ny - ty) * 2]; }   // 예전 결과
+    jed.auto = d.auto || d.joints;
+    jed.sel = null; buildStage(base, v); buildList();
+    jnow(d.source === 'manual' ? '손으로 고친 관절을 불러왔어요.' : '자동으로 찾은 관절이에요.');
+    dlg.showModal();
+  } catch (e) { say(`${stem}: 관절 파일을 읽을 수 없어요 (아직 관절을 찾기 전에 멈췄을 수 있어요).`, true); }
+}
+
+function buildStage(base, v) {
+  const W = jed.W, H = jed.H, r = Math.max(4, Math.round(Math.max(W, H) / 70));
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '그림 위의 관절. 점을 끌어서 옮기세요' });
+  svg.append(sv('image', { href: base + 'original.png?v=' + v, x: 0, y: 0, width: W, height: H }));
+  const mk = sv('image', { href: base + 'mask.png?v=' + v, x: 0, y: 0, width: W, height: H, opacity: 0.28, id: 'jedMaskImg' });
+  mk.style.display = $('#jedMask').checked ? '' : 'none';
+  svg.append(mk);
+  const bones = sv('g', { 'stroke-width': Math.max(2, r * 0.5), 'stroke-linecap': 'round' });
+  JBONES.forEach(([a, b]) => bones.append(sv('line', { 'data-a': a, 'data-b': b, stroke: jcol(b), 'stroke-opacity': 0.85 })));
+  svg.append(bones);
+  const dots = sv('g');
+  Object.keys(JNAMES).forEach((k) => {
+    const c = sv('circle', { r, fill: jcol(k), stroke: '#fff', 'stroke-width': Math.max(1.5, r * 0.35), class: 'jt', 'data-k': k, tabindex: 0 });
+    c.append(sv('title')); c.firstChild.textContent = JNAMES[k];
+    dots.append(c);
+  });
+  svg.append(dots);
+  const label = sv('text', { 'font-size': Math.max(11, r * 2.4), 'font-weight': 700, fill: '#111', stroke: '#fff', 'stroke-width': Math.max(2, r * 0.6),
+                             'paint-order': 'stroke', 'pointer-events': 'none', id: 'jedLabel' });
+  svg.append(label);
+  $('#jedStage').replaceChildren(svg); jed.svg = svg; jed.r = r;
+
+  const toSvg = (e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.addEventListener('pointerdown', (e) => {
+    const p = toSvg(e);
+    let k = jed.sel;                                // 목록에서 고른 관절: 누른 곳으로 바로 옮기고 그대로 끌기
+    if (k) {
+      jed.hist.push(JSON.stringify(jed.J));
+      jed.J[k] = [Math.round(Math.min(W - 1, Math.max(0, p.x)) * 10) / 10, Math.round(Math.min(H - 1, Math.max(0, p.y)) * 10) / 10];
+    } else {                                        // 아니면 누른 곳에서 가장 가까운 점 (점 위를 정확히 안 눌러도 됨)
+      let bd = (r * 3) ** 2;
+      Object.entries(jed.J).forEach(([n, [x, y]]) => { const d2 = (x - p.x) ** 2 + (y - p.y) ** 2; if (d2 < bd) { bd = d2; k = n; } });
+      if (!k) return;
+      jed.hist.push(JSON.stringify(jed.J));
+    }
+    e.preventDefault(); svg.setPointerCapture(e.pointerId);
+    jed.active = k; redraw();
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!jed.active) return;
+    const p = toSvg(e);
+    jed.J[jed.active] = [Math.round(Math.min(W - 1, Math.max(0, p.x)) * 10) / 10, Math.round(Math.min(H - 1, Math.max(0, p.y)) * 10) / 10];
+    redraw();
+  });
+  const end = () => { if (jed.active) { jnow(`${JNAMES[jed.active]} 옮김`); jed.active = null; jed.sel = null; buildList(); redraw(); } };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('keydown', (e) => {          // 키보드: 점에 초점을 두고 화살표로 옮기기 (Shift = 크게)
+    const k = e.target.getAttribute && e.target.getAttribute('data-k');
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!k || !d) return;
+    e.preventDefault(); jed.hist.push(JSON.stringify(jed.J));
+    const s = e.shiftKey ? 10 : 2; jed.J[k] = [Math.min(W - 1, Math.max(0, jed.J[k][0] + d[0] * s)), Math.min(H - 1, Math.max(0, jed.J[k][1] + d[1] * s))];
+    jnow(JNAMES[k]); redraw();
+  });
+  svg.addEventListener('focusin', (e) => { const k = e.target.getAttribute && e.target.getAttribute('data-k'); if (k) jnow(`${JNAMES[k]} (화살표로 옮기기)`); });
+  redraw();
+}
+
+function redraw() {
+  const svg = jed.svg; if (!svg) return;
+  svg.querySelectorAll('line').forEach((l) => {
+    const a = jed.J[l.dataset.a], b = jed.J[l.dataset.b];
+    l.setAttribute('x1', a[0]); l.setAttribute('y1', a[1]); l.setAttribute('x2', b[0]); l.setAttribute('y2', b[1]);
+  });
+  svg.querySelectorAll('circle').forEach((c) => {
+    const [x, y] = jed.J[c.dataset.k]; c.setAttribute('cx', x); c.setAttribute('cy', y);
+    c.classList.toggle('on', c.dataset.k === jed.active);
+    c.setAttribute('r', c.dataset.k === jed.active ? jed.r * 1.4 : jed.r);
+  });
+  const lab = $('#jedLabel');
+  if (jed.active) {
+    const [x, y] = jed.J[jed.active], left = x > jed.W * 0.7;
+    lab.textContent = JNAMES[jed.active]; lab.setAttribute('x', left ? x - jed.r * 2 : x + jed.r * 2); lab.setAttribute('y', y - jed.r * 1.5);
+    lab.setAttribute('text-anchor', left ? 'end' : 'start');
+  } else lab.textContent = '';
+  $('#jedUndo').disabled = !jed.hist.length;
+}
+
+function buildList() {
+  const box = $('#jedList'); box.replaceChildren();
+  Object.keys(JNAMES).forEach((k) => {
+    const b = el('button', { type: 'button', class: 'chip' + (jed.sel === k ? ' on' : ''), 'aria-pressed': String(jed.sel === k) });
+    const dot = el('i'); dot.style.background = jcol(k); b.append(dot, JNAMES[k]);
+    b.addEventListener('click', () => {
+      jed.sel = jed.sel === k ? null : k; buildList();
+      jnow(jed.sel ? `${JNAMES[k]}: 그림에서 옮길 곳을 누르세요` : ' ');
+    });
+    box.append(b);
+  });
+}
+
+function jnow(t) { $('#jedNow').textContent = t || ' '; }
+function jmsg(t, err = false) { const m = $('#jedMsg'); m.textContent = t; m.classList.toggle('err', err); }
+
+$('#jedMask').addEventListener('change', (e) => { const m = $('#jedMaskImg'); if (m) m.style.display = e.target.checked ? '' : 'none'; });
+$('#jedUndo').addEventListener('click', () => { if (jed.hist.length) { jed.J = JSON.parse(jed.hist.pop()); jnow('한 번 되돌렸어요'); redraw(); } });
+$('#jedClose').addEventListener('click', () => $('#jed').close());
+
+async function postJoints(body) {
+  const r = await fetch('/api/joints?' + new URLSearchParams({ stem: jed.stem }), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || '저장 실패'); return j;
+}
+$('#jedSave').addEventListener('click', async () => {
+  const s = jed.scale, J = {};
+  Object.entries(jed.J).forEach(([k, [x, y]]) => { J[k] = [Math.round(x * s * 10) / 10, Math.round(y * s * 10) / 10]; });   // 원본 좌표로 저장
+  $('#jedSave').disabled = true; jmsg('저장하는 중…');
+  try {
+    await postJoints({ joints: J });
+    $('#jed').close(); say(`${jed.stem}: 고친 관절로 다시 만들어요. input/${jed.stem}.json 에 저장했어요.`); refresh();
+  } catch (e) { jmsg(e.message, true); } finally { $('#jedSave').disabled = false; }
+});
+$('#jedAuto').addEventListener('click', async () => {
+  if (!confirm('손으로 고친 관절을 지우고 자동으로 찾은 관절로 다시 만들까요?')) return;
+  try { await postJoints({ reset: true }); $('#jed').close(); say(`${jed.stem}: 자동 관절로 다시 만들어요.`); refresh(); }
+  catch (e) { jmsg(e.message, true); }
+});
+
+let last = '';
+async function refresh() {
+  try {
+    const r = await fetch('/api/jobs'); const d = await r.json();
+    if (!motionsInit) {
+      motionsInit = true;
+      $('#inPath').textContent = d.input; $('#outPath').textContent = d.output;
+      const box = $('#motionChecks');
+      d.motions.forEach((m) => {
+        const cb = el('input', { type: 'checkbox', value: m, id: 'mo-' + m }); cb.checked = d.default.includes(m);
+        box.append(el('label', { class: 'chip', for: 'mo-' + m }, cb, NAMES[m] || m));
+      });
+    }
+    const key = JSON.stringify(d.jobs) + JSON.stringify(playing);
+    if (key !== last) { last = key; renderJobs(d.jobs); }
+  } catch (e) { say('앱 서버에 연결할 수 없어요. python app.py 가 켜져 있는지 확인하세요.', true); }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

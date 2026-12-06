@@ -1,0 +1,17 @@
+{
+  "_note": "예시 2장의 관절을 눈으로 보고 손으로 찍은 좌표 (원본 이미지 픽셀, [x, y]). right/left 는 캐릭터 기준 (화면에서는 right 가 왼쪽). 데이터셋 주석 관절이 있으면 그것으로 바꾸면 됨. 이름은 Animated Drawings 16관절과 같음.",
+  "34619": {
+    "root": [195, 405], "hip": [195, 405], "torso": [198, 245], "neck": [196, 188],
+    "right_shoulder": [172, 232], "right_elbow": [98, 242], "right_hand": [28, 255],
+    "left_shoulder": [226, 238], "left_elbow": [286, 258], "left_hand": [342, 280],
+    "right_hip": [150, 420], "right_knee": [134, 470], "right_foot": [126, 508],
+    "left_hip": [250, 420], "left_knee": [284, 470], "left_foot": [287, 506]
+  },
+  "28975": {
+    "root": [190, 288], "hip": [190, 288], "torso": [190, 220], "neck": [190, 166],
+    "right_shoulder": [152, 223], "right_elbow": [124, 226], "right_hand": [98, 232],
+    "left_shoulder": [228, 225], "left_elbow": [258, 228], "left_hand": [290, 229],
+    "right_hip": [171, 292], "right_knee": [161, 320], "right_foot": [157, 342],
+    "left_hip": [208, 292], "left_knee": [209, 320], "left_foot": [206, 342]
+  }
+}
