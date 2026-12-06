@@ -44,17 +44,32 @@
 | 5. (선택) 내 그림 | `UPLOAD = True` 로 바꾸고 실행 → 그림 올리기. `BBOX` 에 캐릭터 상자를 적으면 더 정확 | |
 
 - 움직임을 바꾸려면 3번 셀의 `MOTIONS` 를 고침 (8종, 아래 3절 표)
-- 압축을 푼 이 폴더에서 Jupyter 로 열면 코드 받기를 건너뛰고 이 폴더의 코드를 그대로 씀
+- `git clone` 한 저장소(또는 압축을 푼 이 폴더)의 `demo_colab.ipynb` 를 로컬 Jupyter 로 열면 코드 받기를 건너뛰고 이 폴더의 코드를 그대로 씀
 
-### (2) 로컬 실행 준비 — 가상환경 생성 및 설치
-Python 3.10 이상 (Python 3.11.9 · Windows 11 · OpenCV 5.0 에서 확인).
+### (2) 로컬에서 실행 준비 — 저장소 받기 → 가상환경 → 설치
+Python 3.10 이상과 Git 이 필요 (Python 3.11.9 · Windows 11 · OpenCV 5.0 에서 확인).
 ```bash
+# 1) 저장소 받기
+git clone https://github.com/letterhill/sketch2popup.git
+cd sketch2popup/submission          # 이 폴더. 아래 (3)·(4) 의 명령은 모두 여기서 실행
+
+# 2) 가상환경 만들기
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # macOS·Linux: source .venv/bin/activate
-pip install -r requirements.txt     # opencv-python-headless, numpy, scipy, Pillow
+
+# 3) 가상환경 켜기
+.venv\Scripts\Activate.ps1          # Windows PowerShell
+# .venv\Scripts\activate.bat         # Windows 명령 프롬프트(cmd)
+# source .venv/bin/activate          # macOS · Linux
+
+# 4) 패키지 설치 (opencv-python-headless, numpy, scipy, Pillow)
+pip install -r requirements.txt
 ```
+- 다음에 다시 실행할 때는 `cd sketch2popup/submission` 후 3) 가상환경 켜기만 하면 됨
+- PowerShell 에서 `Activate.ps1` 이 막히면 그 창에서만 `Set-ExecutionPolicy -Scope Process Bypass` 후 다시 켜기
+- 제출용 압축본을 받았다면 1) 대신 압축을 푼 `submission` 폴더로 이동한 뒤 2) 부터 따라 하면 됨
 
 ### (3) 명령 한 줄 실행 — `demo.py`
+`sketch2popup/submission` 폴더에서 가상환경을 켠 상태로 실행.
 ```bash
 python demo.py                                        # 예시 2장 × 움직임 3개 → results/
 python demo.py my_drawing.png                         # 내 그림 (상자 = 그림 전체에서 가장자리 4% 를 뺀 것)
@@ -63,6 +78,8 @@ python demo.py my_drawing.png --motions dance,wave,turn,jelly # 캐릭터에 부
 python demo.py my_drawing.png --joints my_joints.json # 관절을 직접 줄 때 ({이름: [x, y]}, 원본 좌표)
 python demo.py --joints examples/joints.json          # 예시 2장을 눈으로 보고 손으로 찍은 관절로
 ```
+`my_drawing.png` 자리에는 내 그림 파일의 경로를 넣음 (예: `C:/Users/me/Pictures/cat.jpg`, `~/Pictures/cat.jpg`).
+
 - 실행 시 생성되는 결과
 `results/{그림 이름}/`
 
@@ -78,6 +95,7 @@ python demo.py --joints examples/joints.json          # 예시 2장을 눈으로
 - 속도: 그림 한 장에 움직임 3개 약 1분~1분 30초 (노트북 CPU). 제출용 압축본의 `results/` 에는 이 명령으로 만든 결과가 이미 들어 있음 (GitHub 에는 올리지 않음)
 
 ### (4) 웹 앱 — `app.py`
+`sketch2popup/submission` 폴더에서 가상환경을 켠 상태로 실행.
 ```bash
 python app.py                  # 브라우저로 http://127.0.0.1:8000 열기 (이 PC 에서만 열림)
 ```
